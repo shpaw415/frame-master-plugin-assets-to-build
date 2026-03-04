@@ -1,26 +1,26 @@
 import type { FrameMasterPlugin } from "frame-master/plugin";
 import { cpSync } from "fs";
 import { join } from "path";
+import { name, version } from "./package.json";
 
 export type PluginOptions = {
   /** Array of paths (file or directory) with source and destination **Destination relative to the outdir** */
-  paths: Array<{ src: string; dist: string }>;
+  paths: Array<{ src: string; dist: string; ignore?: RegExp | string[] }>;
 };
 
 export default function AssetsToBuild({
   paths,
 }: PluginOptions): FrameMasterPlugin {
   return {
-    name: "assets-to-build",
-    version: "1.0.0",
+    name,
+    version,
     build: {
       async afterBuild(config, result) {
         const newFiles = await Promise.all(
-          paths.map(({ src, dist }) =>
+          paths.map((props) =>
             fileToBuildOutput({
-              src,
-              dist,
               outDir: config.outdir!,
+              ...props,
             }),
           ),
         );
@@ -35,10 +35,12 @@ async function fileToBuildOutput({
   src,
   dist,
   outDir,
+  ignore,
 }: {
   src: string;
   dist: string;
   outDir: string;
+  ignore?: RegExp | string[];
 }): Promise<Bun.BuildArtifact[]> {
   const isFile = (await Bun.file(src).stat()).isFile();
   const filesInSrc = isFile
@@ -47,8 +49,14 @@ async function fileToBuildOutput({
         new Bun.Glob(`${src}/**`).scanSync({
           onlyFiles: true,
           absolute: false,
+          dot: true,
         }),
-      );
+      ).filter((filePath) => {
+        if (!ignore) return true;
+        if (ignore instanceof RegExp) {
+          return !ignore.test(filePath);
+        } else return !ignore.some((pattern) => filePath === pattern);
+      });
 
   return await Promise.all(
     filesInSrc.map(async (srcFilePath) => {
