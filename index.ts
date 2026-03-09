@@ -1,6 +1,6 @@
 import type { FrameMasterPlugin } from "frame-master/plugin";
-import { cpSync } from "fs";
-import { join } from "path";
+import { cpSync, mkdirSync, existsSync, statSync } from "fs";
+import { join, dirname } from "path";
 import { name, version } from "./package.json";
 
 export type PluginOptions = {
@@ -42,7 +42,11 @@ async function fileToBuildOutput({
   outDir: string;
   ignore?: RegExp | string[];
 }): Promise<Bun.BuildArtifact[]> {
-  const isFile = (await Bun.file(src).stat()).isFile();
+  if (!src || !existsSync(src)) {
+    return Promise.resolve([]);
+  }
+  const isFile = statSync(src).isFile();
+  const fileOrDir = Bun.file(src);
   const filesInSrc = isFile
     ? [src]
     : Array.from(
@@ -62,7 +66,9 @@ async function fileToBuildOutput({
     filesInSrc.map(async (srcFilePath) => {
       const relativePath = isFile ? "" : srcFilePath.slice(src.length + 1);
       const finalDistPath = join(outDir, dist, relativePath);
+      mkdirSync(dirname(finalDistPath), { recursive: true });
       cpSync(srcFilePath, finalDistPath, { recursive: true });
+
       const newFile = Bun.file(finalDistPath);
       return {
         ...newFile,

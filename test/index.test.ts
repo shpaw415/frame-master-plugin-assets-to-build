@@ -71,4 +71,24 @@ describe("assets-to-build plugin", () => {
     expect(outFiles).toContain("docs/b.md");
     expect(outFiles).not.toContain("docs/ignore.txt");
   });
+
+  test("should handle non-existent source gracefully", async () => {
+    const plugin = assetsToBuild({
+      paths: [
+        {
+          src: "test-src/non-existent",
+          dist: "non-existent",
+        },
+      ],
+    });
+
+    const result: Bun.BuildOutput = { logs: [], outputs: [], success: true };
+    await plugin.build!.afterBuild!(
+      { outdir: "test-out" } as any,
+      result,
+      {} as any,
+    );
+
+    expect(result.outputs.length).toBe(0);
+  });
 });
