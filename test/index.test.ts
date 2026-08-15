@@ -1,74 +1,76 @@
-import { test, expect, describe, afterAll } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import assetsToBuild from "../index";
-import { rmSync, writeFileSync, mkdirSync } from "fs";
+import {
+  createPluginTestEnv,
+  type PluginTestEnv,
+  withTempDir,
+  writeFixture,
+} from "frame-master/testing";
+import { join } from "node:path";
 
 describe("assets-to-build plugin", () => {
-  afterAll(() => {
-    rmSync("test-out", { recursive: true, force: true });
-    rmSync("test-src", { recursive: true, force: true });
+  let env: PluginTestEnv | undefined;
+
+  afterEach(async () => {
+    await env?.dispose();
+    env = undefined;
   });
 
-  test("should copy files and respect ignore rules string array", async () => {
-    mkdirSync("test-src/images", { recursive: true });
-    writeFileSync("test-src/images/a.png", "a");
-    writeFileSync("test-src/images/b.png", "b");
-    writeFileSync("test-src/images/ignore.txt", "ignore");
+  test("copies assets and respects ignore rules through the Frame-Master build", async () => {
+    await withTempDir(async (dir) => {
+      const entry = await writeFixture(dir, "src/index.ts", "export {};\n");
+      const sourceDir = join(dir, "public/images");
+      const ignoredPath = join(dir, "public/docs/ignore.txt");
+      const outdir = join(dir, "dist");
+      await writeFixture(dir, "public/images/a.png", "a");
+      await writeFixture(dir, "public/images/b.png", "b");
+      await writeFixture(dir, "public/images/ignore.txt", "ignore");
+      await writeFixture(dir, "public/docs/readme.md", "readme");
+      await writeFixture(dir, "public/docs/ignore.txt", "ignore");
 
-    const plugin = assetsToBuild({
-      paths: [
-        {
-          src: "test-src/images",
-          dist: "images",
-          ignore: ["test-src/images/ignore.txt"],
+      env = await createPluginTestEnv({
+        plugins: [
+          assetsToBuild({
+            paths: [
+              {
+                src: sourceDir,
+                dist: "images",
+                ignore: /\.txt$/,
+              },
+              {
+                src: join(dir, "public/docs"),
+                dist: "docs",
+                ignore: [ignoredPath],
+              },
+            ],
+          }),
+        ],
+        cwd: dir,
+        startServer: false,
+      });
+
+      const result = await env.build({
+        buildConfig: {
+          entrypoints: [entry],
+          outdir,
         },
-      ],
+      });
+
+      expect(result.success).toBe(true);
+      expect(await Bun.file(join(outdir, "images/a.png")).text()).toBe("a");
+      expect(await Bun.file(join(outdir, "images/b.png")).text()).toBe("b");
+      expect(await Bun.file(join(outdir, "images/ignore.txt")).exists()).toBe(
+        false,
+      );
+      expect(await Bun.file(join(outdir, "docs/readme.md")).text()).toBe(
+        "readme",
+      );
+      expect(await Bun.file(join(outdir, "docs/ignore.txt")).exists()).toBe(
+        false,
+      );
+      expect(result.outputs.map((output) => output.path)).toContain(
+        join(outdir, "images/a.png"),
+      );
     });
-
-    const result: Bun.BuildOutput = { logs: [], outputs: [], success: true };
-    await plugin.build!.afterBuild!(
-      { outdir: "test-out" } as any,
-      result,
-      {} as any,
-    );
-
-    const outFiles = Array.from(
-      new Bun.Glob("**/*").scanSync({ cwd: "test-out", onlyFiles: true }),
-    );
-
-    expect(outFiles).toContain("images/a.png");
-    expect(outFiles).toContain("images/b.png");
-    expect(outFiles).not.toContain("images/ignore.txt");
-  });
-
-  test("should copy files and respect ignore rules regexp", async () => {
-    mkdirSync("test-src/docs", { recursive: true });
-    writeFileSync("test-src/docs/a.md", "a");
-    writeFileSync("test-src/docs/b.md", "b");
-    writeFileSync("test-src/docs/ignore.txt", "ignore");
-
-    const plugin = assetsToBuild({
-      paths: [
-        {
-          src: "test-src/docs",
-          dist: "docs",
-          ignore: /\.txt$/,
-        },
-      ],
-    });
-
-    const result: Bun.BuildOutput = { logs: [], outputs: [], success: true };
-    await plugin.build!.afterBuild!(
-      { outdir: "test-out" } as any,
-      result,
-      {} as any,
-    );
-
-    const outFiles = Array.from(
-      new Bun.Glob("**/*").scanSync({ cwd: "test-out", onlyFiles: true }),
-    );
-
-    expect(outFiles).toContain("docs/a.md");
-    expect(outFiles).toContain("docs/b.md");
-    expect(outFiles).not.toContain("docs/ignore.txt");
   });
 });

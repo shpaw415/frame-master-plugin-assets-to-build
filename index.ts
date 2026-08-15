@@ -1,7 +1,7 @@
 import type { FrameMasterPlugin } from "frame-master/plugin";
 import { cpSync } from "fs";
 import { join } from "path";
-import { name, version } from "./package.json";
+import { name, peerDependencies, version } from "./package.json";
 
 export type PluginOptions = {
   /** Array of paths (file or directory) with source and destination **Destination relative to the outdir** */
@@ -14,6 +14,9 @@ export default function AssetsToBuild({
   return {
     name,
     version,
+    requirement: {
+      frameMasterVersion: peerDependencies["frame-master"],
+    },
     build: {
       async afterBuild(config, result) {
         const newFiles = await Promise.all(
