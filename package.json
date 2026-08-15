@@ -4,11 +4,13 @@
   "type": "module",
   "main": "index.ts",
   "peerDependencies": {
-    "frame-master": "^3.1.1",
-    "typescript": "^5"
+    "frame-master": "^4.0.0-0",
+    "typescript": "^6.0.3"
   },
   "private": true,
   "devDependencies": {
-    "@types/bun": "latest"
+    "@types/bun": "latest",
+    "frame-master": "4.0.0-beta.1",
+    "typescript": "^6.0.3"
   }
 }
